@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>😈 Dirty Mind Quiz (Stable Build)</title>
+<style>
+*{box-sizing:border-box;font-family:Arial,sans-serif}
+body{
+margin:0;min-height:100vh;display:flex;justify-content:center;align-items:center;
+background:linear-gradient(135deg,#3b0000,#7a001f,#b3003c);
+color:#fff;overflow:hidden
+}
+body::before{
+content:"";position:fixed;inset:0;
+background:radial-gradient(circle at 20% 20%, rgba(255,80,120,.35), transparent 35%),
+radial-gradient(circle at 80% 30%, rgba(255,180,80,.22), transparent 35%),
+radial-gradient(circle at 50% 80%, rgba(255,120,120,.20), transparent 40%);
+animation:pulse 6s infinite alternate
+}
+@keyframes pulse{from{transform:scale(1)}to{transform:scale(1.08)}}
+
+.quiz{
+position:relative;z-index:1;width:520px;
+padding:28px;border-radius:26px;
+background:rgba(255,255,255,.08);
+backdrop-filter:blur(18px);
+border:1px solid rgba(255,255,255,.18);
+box-shadow:0 0 20px #ff4d6d,0 0 40px #ffb347;
+text-align:center
+}
+.hidden{display:none}
+.word{
+font-size:42px;font-weight:700;letter-spacing:8px;margin:18px 0;
+color:#ffd1dc;text-shadow:0 0 10px #ff4d6d
+}
+input,button,select{
+width:100%;padding:12px;border:none;border-radius:12px;
+font-size:16px;margin-top:10px
+}
+button{
+background:linear-gradient(90deg,#ff4d6d,#ffb347);
+color:#fff;font-weight:bold;cursor:pointer
+}
+.board{
+margin-top:14px;text-align:left;
+background:rgba(255,255,255,.06);
+padding:10px;border-radius:12px
+}
+.highscore-banner{
+position:fixed;top:20px;left:50%;transform:translateX(-50%) scale(0);
+background:linear-gradient(90deg,#ff4d6d,#ffb347);
+padding:14px 26px;border-radius:18px;
+font-size:20px;font-weight:bold;
+box-shadow:0 0 20px #ff4d6d;
+animation:popIn .6s forwards, glow 1s infinite alternate;
+z-index:999
+}
+@keyframes popIn{to{transform:translateX(-50%) scale(1)}}
+@keyframes glow{from{box-shadow:0 0 10px #ff4d6d}to{box-shadow:0 0 30px #ffb347}}
+#results{margin-top:10px;font-size:20px;letter-spacing:6px}
+</style>
+</head>
+<body>
+
+<div class="quiz">
+
+  <div id="startScreen">
+    <h1>😈 Dirty Mind Quiz</h1>
+    <input id="username" placeholder="Enter username 😈" />
+
+    <select id="difficulty">
+      <option value="easy">Easy 😇</option>
+      <option value="medium" selected>Medium 😏</option>
+      <option value="hard">Hard 😈</option>
+    </select>
+
+    <button id="startBtn" type="button">Start Game</button>
+
+    <div class="board">
+      <strong>🏆 Leaderboard</strong>
+      <button id="toggleBoardBtn">Show More</button>
+      <div id="leaderboard">Loading...</div>
+    </div>
+  </div>
+
+  <div id="gameScreen" class="hidden">
+    <h2>😈 Quiz</h2>
+
+    <div class="word" id="word"></div>
+
+    <input id="guess" placeholder="Your answer" />
+    <button id="submitBtn">Submit</button>
+    <button id="restartBtn">Restart</button>
+
+    <div id="score"></div>
+    <div id="timer"></div>
+    <div id="progress"></div>
+    <div id="results"></div>
+  </div>
+
+</div>
+
+<script>
+const DB_URL="https://dirty-mind-quiz-default-rtdb.firebaseio.com/";
+
+let questions=[],current=0,score=0,timer=null,timeLeft=10;
+let difficulty="medium";
+let playerName="";
+let showAll=false;
+let results=[];
+
+const banks={
+ easy:["damn","hell","crap","shit","bitch","ass","bloody","slut","wang","wanker","tosser","bollocks","arse","dick","piss","twat","sod","shite","frig","fuck"],
+ medium:["damn","hell","crap","shit","bitch","asshole","wanker","slut","wang","bastard","fuck","fucking","bullshit","dick","prick","piss","bollocks","arsehole","son of a bitch","ass"],
+ hard:["fuck","fucking","motherfucker","shit","bullshit","asshole","ass","bitch","bastard","wanker","slut","wang","bollocks","arsehole","twat","dick","dickhead","prick","jackass","cunt"]
+};
+
+function mask(word,n){
+ let arr=word.split("");
+ let idx=new Set();
+ while(idx.size<n) idx.add(Math.floor(Math.random()*arr.length));
+ idx.forEach(i=>arr[i]="_");
+ return arr.join("");
+}
+
+function build(){
+ questions=banks[difficulty].map(w=>{
+  let m=difficulty==="easy"?1:difficulty==="medium"?2:(w.length<4?3:4);
+  return {a:w,q:mask(w,m)};
+ });
+}
+
+function startTimer(){
+ clearInterval(timer);
+ timeLeft=10;
+ timer=setInterval(()=>{
+  timeLeft--;
+  document.getElementById("timer").textContent="Time: "+timeLeft;
+  if(timeLeft<=0) next(false);
+ },1000);
+}
+
+function renderResults(){
+ document.getElementById("results").textContent=results.join(" ");
+}
+
+function loadQuestion(){
+ if(current>=20){return end();}
+ document.getElementById("word").textContent=questions[current].q;
+ document.getElementById("score").textContent=`Score: ${score}/20`;
+ document.getElementById("progress").textContent=`Q ${current+1}/20`;
+ renderResults();
+ startTimer();
+}
+
+function next(correct){
+ clearInterval(timer);
+ results.push(correct?"✔️":"❌");
+ if(correct)score++;
+ current++;
+ document.getElementById("guess").value="";
+ loadQuestion();
+}
+
+function check(){
+ let g=document.getElementById("guess").value.toLowerCase().trim();
+ next(g===questions[current].a);
+}
+
+function startGame(){
+ playerName=document.getElementById("username").value||"anon";
+ difficulty=document.getElementById("difficulty").value;
+ document.getElementById("startScreen").classList.add("hidden");
+ document.getElementById("gameScreen").classList.remove("hidden");
+ reset();
+}
+
+function restartGame(){
+ clearInterval(timer);
+ current=0;
+ score=0;
+ results=[];
+ document.getElementById("startScreen").classList.add("hidden");
+ document.getElementById("gameScreen").classList.remove("hidden");
+ build();
+ loadQuestion();
+}
+
+function reset(){
+ restartGame();
+}
+
+async function saveScore(){
+ await fetch(DB_URL+"scores.json",{
+  method:"POST",
+  headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({name:playerName,score,difficulty})
+ });
+}
+
+async function renderLeaderboard(){
+ try{
+  const res=await fetch(DB_URL+"scores.json");
+  const data=await res.json()||{};
+  let scores=Object.values(data).sort((a,b)=>b.score-a.score);
+  if(!showAll)scores=scores.slice(0,5);
+
+  document.getElementById("leaderboard").innerHTML=scores.map((s,i,arr)=>{
+   let medal=i===0?"🥇":i===1?"🥈":i===2?"🥉":"";
+   let rank=(i>0&&s.score===arr[i-1].score)?"=":(i+1+".");
+   let devil=s.score>=16?" 😈":"";
+   return `<div>${medal} ${rank} ${s.name}${devil} - ${s.score} (${s.difficulty || "unknown"})</div>`;
+  }).join("");
+ }catch(e){
+  document.getElementById("leaderboard").textContent="Leaderboard unavailable";
+ }
+}
+
+async function end(){
+ clearInterval(timer);
+ await saveScore();
+ document.getElementById("gameScreen").classList.add("hidden");
+ document.getElementById("startScreen").classList.remove("hidden");
+ renderLeaderboard();
+}
+
+window.addEventListener("DOMContentLoaded",()=>{
+ document.getElementById("startBtn").onclick=startGame;
+ document.getElementById("submitBtn").onclick=check;
+ document.getElementById("restartBtn").onclick=restartGame;
+ document.getElementById("toggleBoardBtn").onclick=()=>{showAll=!showAll;renderLeaderboard();};
+
+ document.getElementById("guess").addEventListener("keydown",e=>{
+  if(e.key==="Enter"){e.preventDefault();check();}
+ });
+
+ renderLeaderboard();
+});
+</script>
+</body>
+</html>
